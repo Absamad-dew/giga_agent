@@ -186,6 +186,10 @@ _MIME_EXTENSION_MAP = {
 }
 
 
+# Тулы, не требующие дженерик-одобрения запуска (см. after_model).
+_NO_APPROVE_TOOLS = frozenset({"think", "update_plan", "present_plan"})
+
+
 def _should_skip_process(tool: Optional[BaseTool]) -> bool:
     if tool is None:
         return False
@@ -435,7 +439,9 @@ class ToolResultMiddleware(AgentMiddleware):
         action_map = {action.get("id"): action for action in actions}
         if not actions:
             return None
-        if all(action.get("name") == "think" for action in actions):
+        # Тулы без дженерик-одобрения: think (служебный), update_plan (bookkeeping)
+        # и present_plan (у него своя карточка подтверждения plan_approval).
+        if all(action.get("name") in _NO_APPROVE_TOOLS for action in actions):
             return None
 
         mcp_tool_names = [tool.get("name") for tool in state.get("mcp_tools", [])]
