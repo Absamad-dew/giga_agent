@@ -17,6 +17,14 @@ export interface GraphState extends Record<string, unknown> {
   instructions: string;
   secrets: Secret[];
   disabled_modules: string[];
+  ui?: any[];
+}
+
+export interface PlanTodo {
+  id: string;
+  title: string;
+  status?: "pending" | "in_progress" | "completed" | "skipped";
+  note?: string;
 }
 
 type BagTemplate = {
@@ -27,8 +35,9 @@ type BagTemplate = {
 };
 
 export interface GraphInterrupt {
-  type: "approve" | "comment" | "tool_call";
+  type: "approve" | "comment" | "tool_call" | "plan_approval";
   tools?: ToolCall[];
+  plan?: PlanTodo[];
 }
 
 export interface GraphTemplate extends BagTemplate {
