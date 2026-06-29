@@ -1,6 +1,16 @@
-from typing import TypedDict, Annotated
+from typing import TypedDict, Annotated, Literal
+from typing_extensions import NotRequired
 from langchain.messages import AnyMessage
 from langgraph.graph import add_messages
+
+
+class TodoItem(TypedDict):
+    """Один пункт плана. Хранится в AgentState["plan"]."""
+
+    id: str
+    title: str
+    status: Literal["pending", "in_progress", "completed", "skipped"]
+    note: NotRequired[str]  # краткий результат или причина skip
 
 
 class CollectionMetadata(TypedDict):
@@ -28,6 +38,9 @@ class AgentState(TypedDict):  # noqa: D101
     mcp_tools: list[dict[str, dict]]
     instructions: str
     secrets: list[Secret]
+    # Planning mode (см. docs/PLANNING_MODE.md). Дефолтный reducer = replace.
+    plan: NotRequired[list[TodoItem]]
+    mode: NotRequired[Literal["normal", "plan"]]
 
 
 class Context(TypedDict):

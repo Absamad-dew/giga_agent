@@ -75,6 +75,13 @@ from giga_agent.core.agent.utils import merge_state
 
 logger = get_logger(__name__)
 
+# Модули с побочными эффектами: недоступны в plan mode, пока план не подтверждён.
+# Гейтинг по state["mode"] (не config) — present_plan флипает mode в том же run.
+# См. docs/PLANNING_MODE.md.
+PLAN_MODE_BLOCKED_MODULES = frozenset(
+    {"repl", "io", "image", "github", "vk", "skills", "subagents_legacy"}
+)
+
 
 def _is_feature_enabled_for_provider(
     enabled: bool,
@@ -592,12 +599,13 @@ def create_graph(
 
         agent_tools = await agent.get_tools(user, config=config)
         from giga_agent.core.agent.base import _disabled_module_ids
+
         disabled_set = _disabled_module_ids(config, user)
         if disabled_set:
             agent_tools = [
-                t for t in agent_tools
-                if (t.extras or {}).get("module_id")
-                not in disabled_set
+                t
+                for t in agent_tools
+                if (t.extras or {}).get("module_id") not in disabled_set
             ]
         mcp_tools = [
             transform_tool(
@@ -611,9 +619,7 @@ def create_graph(
         ]
 
         tool_choice = (
-            resolve_bound_tool_choice(state["messages"])
-            if think_enabled
-            else "auto"
+            resolve_bound_tool_choice(state["messages"]) if think_enabled else "auto"
         )
         # TODO: Сейчас ломается для deepseek, при мерже v0.2 будем включать только для GigaChat
         # chosen_tool_choice: Any = "auto"
@@ -641,6 +647,15 @@ def create_graph(
             + agent_tools
             + mcp_tools
         )
+        # Plan mode: убираем побочные тулы (read-only тулы и planning остаются).
+        # built_in_tools — dict без .extras → getattr вернёт None → пропускаем.
+        if state.get("mode") == "plan":
+            all_tools = [
+                t
+                for t in all_tools
+                if (getattr(t, "extras", None) or {}).get("module_id")
+                not in PLAN_MODE_BLOCKED_MODULES
+            ]
         llm = llm.bind_tools(tools=all_tools, tool_choice=tool_choice)
         channel_prompt = _resolve_channel_prompt(config)
         system_message = SystemMessage(
@@ -695,7 +710,7 @@ def create_graph(
                         session=session,
                         messages_for_llm=state_messages_collapse,
                         system_message=system_message,
-                        tools=all_tools
+                        tools=all_tools,
                     )
 
         # Persist the enriched HumanMessage back to state (model_copy preserves
